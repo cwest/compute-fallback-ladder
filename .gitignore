@@ -1,0 +1,20 @@
+# repo:managed
+# Project-intrinsic ignores only. Editor, OS, AI-tool, and worktree ignores
+# belong in the global gitignore (dot_gitignore-global, wired as
+# core.excludesfile) so scaffolded repos stay tool-agnostic and
+# open-source-clean.
+
+# Common build artifacts
+node_modules/
+dist/
+build/
+target/
+.venv/
+__pycache__/
+*.pyc
+coverage/
+
+# Secrets
+.env
+.env.*
+!.env.example
