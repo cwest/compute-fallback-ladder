@@ -47,3 +47,6 @@ packages = ["src/compute_fallback_ladder"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# The example tests import the repo-root `examples` package (not an installed
+# distribution), so put the repo root on sys.path for collection.
+pythonpath = ["."]
