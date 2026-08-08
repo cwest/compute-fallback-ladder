@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "compute-fallback-ladder"
+version = "0.1.0"
+description = "A vendor-neutral reference implementation of the Compute Fallback Ladder pattern: descend an ordered ladder of substitution rungs when preferred compute is unobtainable, and climb back when it returns."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+authors = [{ name = "Casey West", email = "casey@geeknest.com" }]
+keywords = [
+    "compute-fallback-ladder",
+    "scarce-compute",
+    "capacity",
+    "fallback",
+    "degradation",
+    "resilience",
+    "architecture-pattern",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+]
+# The core has ZERO required runtime dependencies. This is a teaching artifact.
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/cwest/compute-fallback-ladder"
+Source = "https://github.com/cwest/compute-fallback-ladder"
+
+[project.optional-dependencies]
+# Only the test tooling. The kubernetes adapter shells out to `kubectl`;
+# it has no python dependency.
+dev = ["pytest>=8.0"]
+# The optional real-model variant of examples/ml_inference. NOT required by the
+# core or by CI; the default ml_inference demo is dependency-free.
+ml = ["torch>=2.0", "transformers>=4.40"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/compute_fallback_ladder"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+# The example tests import the repo-root `examples` package (not an installed
+# distribution), so put the repo root on sys.path for collection.
+pythonpath = ["."]

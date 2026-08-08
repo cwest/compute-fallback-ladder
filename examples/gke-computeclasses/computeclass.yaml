@@ -1,0 +1,79 @@
+# Copyright 2026 Casey West
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# =============================================================================
+# A worked GKE custom ComputeClass, annotated to map each field onto the
+# Compute Fallback Ladder vocabulary.
+#
+#   * spec.priorities  IS the Selector's ladder: an ORDERED list of rungs. GKE
+#     descends it when a preferred rung's capacity is unavailable.
+#     -> "fallback priority IS the selector"
+#
+#   * spec.activeMigration  IS Promotion (the climb-back): GKE automatically
+#     replaces nodes with higher-priority ones when they become available again.
+#     -> "active migration IS promotion"
+#
+# HONEST CAVEAT, carried verbatim from the GKE documentation:
+#
+#   "Custom ComputeClasses influence autoscaling decisions but are not
+#    considered by kube-scheduler."
+#
+# In other words, a ComputeClass steers the CLUSTER AUTOSCALER (which nodes GKE
+# provisions), NOT the per-Pod scheduling decision. The GKE docs also state:
+# "During Pod scheduling, the scheduler might not prioritize nodes with higher
+# custom ComputeClass priorities, even when existing nodes are available across
+# various priorities." So this is the autoscaling arm of the ladder, not a
+# scheduling guarantee. This example is illustrative; Google Cloud appears here
+# as an EXAMPLE of the pattern shipping in a real product, never as a dependency
+# of the core library.
+#
+# Source (verify the fields and the caveat against the live doc):
+# https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes
+# =============================================================================
+apiVersion: cloud.google.com/v1
+kind: ComputeClass
+metadata:
+  name: fallback-ladder-example
+spec:
+  # --- THE LADDER (spec.priorities) -----------------------------------------
+  # An ordered list of priority rules. GKE tries them top to bottom and
+  # provisions nodes from the first rule whose capacity is obtainable. This
+  # ordered descent is exactly the Selector picking the highest obtainable rung.
+  priorities:
+    # Rung 0 (most preferred): the accelerator you actually want.
+    - machineType: a3-highgpu-8g          # 8x H100 -- the "preferred" rung
+    # Rung 1: a more-obtainable accelerator, lower quality/throughput.
+    - machineType: a2-highgpu-8g          # 8x A100 -- the "alternate" rung
+    # Rung 2: a still-more-obtainable smaller accelerator instance.
+    - machineType: g2-standard-48         # L4 GPUs -- a further alternate rung
+    # Rung N (the floor): a CPU-only family that is broadly available. In the
+    # library's model, the floor rung must always serve something.
+    - machineFamily: n4                   # CPU-only -- the "floor" rung
+
+  # --- PROMOTION (spec.activeMigration) -------------------------------------
+  # Active migration is GKE's climb-back arm: when a higher-priority rule's
+  # capacity returns, GKE automatically replaces lower-priority nodes with the
+  # preferred ones. optimizeRulePriority tells GKE to migrate back toward the
+  # top of spec.priorities -- i.e. promote when the preferred rung frees.
+  activeMigration:
+    optimizeRulePriority: true
+
+  # --- POLICY (spec.autoscalingPolicy) --------------------------------------
+  # The consolidation policy is the closest GKE analog to the library's Policy:
+  # it governs how long GKE tolerates an under-utilized (here, a stand-in for
+  # "degraded") state before it acts. It is NOT identical to the library's
+  # promotion hysteresis / max-hold, but it is where movement timing is tuned.
+  autoscalingPolicy:
+    consolidationDelayMinutes: 5
+    consolidationThreshold: 70

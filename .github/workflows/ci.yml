@@ -1,0 +1,62 @@
+# Copyright 2026 Casey West
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: unit tests + local examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (core + dev)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e '.[dev]'
+      - name: Run the test suite
+        run: pytest -q
+      - name: Run the local example end to end
+        run: python -m examples.local.demo
+      - name: Run the ml-inference example end to end (dependency-free path)
+        run: python -m examples.ml_inference.demo
+
+  kubernetes-example:
+    name: kubernetes example (real kind cluster)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (core)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: cfl-demo
+      - name: Run the kubernetes example end to end
+        run: bash examples/kubernetes/run_ci.sh
