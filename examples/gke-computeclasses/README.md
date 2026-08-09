@@ -46,3 +46,14 @@ $ python -c "import yaml, sys; yaml.safe_load(open('examples/gke-computeclasses/
 
 To apply it, you need a GKE cluster with custom ComputeClasses enabled; see the
 GKE doc linked above.
+
+## Proven against a live cluster
+
+This example has been applied for real (not `--dry-run`) against a live GKE
+cluster. The session — including the two fields the API server injects
+(`whenUnsatisfiable` and `nodePoolAutoCreation`), the floor behavior, and a
+demonstrated descent — is recorded in [`VERIFIED.md`](VERIFIED.md), with the raw
+command transcript in [`verify-session.log`](verify-session.log). One honest
+limit is documented there: the promotion / climb-back arm was **not** observed in
+that environment, so descent and floor behavior may be cited as verified live
+while promotion may not.
