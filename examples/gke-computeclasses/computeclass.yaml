@@ -61,6 +61,39 @@ spec:
     # library's model, the floor rung must always serve something.
     - machineFamily: n4                   # CPU-only -- the "floor" rung
 
+  # --- FLOOR BEHAVIOR (spec.whenUnsatisfiable) ------------------------------
+  # What happens when NO rung is obtainable -- the ladder's actual floor. The
+  # GKE API server ALWAYS sets this field; if you omit it you inherit the
+  # platform's default of DoNotScaleUp, which means GKE places nothing and the
+  # Pod stays Pending. That silent default is the opposite of the library's
+  # "the floor rung must always serve something," so declare the field on
+  # purpose rather than inheriting an opinion:
+  #
+  #   * ScaleUpAnyway -- GKE provisions from the highest OBTAINABLE rung even if
+  #     the preferred rungs are unavailable. This is the behavior that makes the
+  #     ladder actually descend, matching the library's "always serve something"
+  #     floor. VERIFIED live: with this set, a workload requesting an
+  #     unobtainable top rung was placed on a lower, obtainable rung.
+  #   * DoNotScaleUp -- GKE refuses to scale up at all when no rung is
+  #     obtainable; the Pod stays Pending. VERIFIED live: the earlier form of
+  #     this example (which inherited DoNotScaleUp) left the Pod Pending with a
+  #     NotTriggerScaleUp event and the ComputeClass reported CrdMisconfigured.
+  whenUnsatisfiable: ScaleUpAnyway
+
+  # --- NODE POOL AUTO-CREATION (spec.nodePoolAutoCreation) -------------------
+  # Whether GKE may CREATE new node pools to satisfy a rung, versus only using
+  # node pools that already exist. The API server always sets this too; the
+  # default is `enabled: false`. With it false, GKE can descend the ladder only
+  # among node pools you have already created that match a rung -- and if none
+  # match, the ComputeClass is reported CrdMisconfigured
+  # (NapDisabledAndNoMatchingNodegroups) and nothing is placed. VERIFIED live:
+  # the default-false form of this example was reported unhealthy on a cluster
+  # whose only node pool did not match any rung. Enable it so the autoscaler can
+  # provision a matching node pool for whichever rung it descends (or promotes)
+  # to. Requires node auto-provisioning enabled on the cluster.
+  nodePoolAutoCreation:
+    enabled: true
+
   # --- PROMOTION (spec.activeMigration) -------------------------------------
   # Active migration is GKE's climb-back arm: when a higher-priority rule's
   # capacity returns, GKE automatically replaces lower-priority nodes with the
