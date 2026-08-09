@@ -50,10 +50,13 @@ GKE doc linked above.
 ## Proven against a live cluster
 
 This example has been applied for real (not `--dry-run`) against a live GKE
-cluster. The session — including the two fields the API server injects
-(`whenUnsatisfiable` and `nodePoolAutoCreation`), the floor behavior, and a
-demonstrated descent — is recorded in [`VERIFIED.md`](VERIFIED.md), with the raw
-command transcript in [`verify-session.log`](verify-session.log). One honest
-limit is documented there: the promotion / climb-back arm was **not** observed in
-that environment, so descent and floor behavior may be cited as verified live
-while promotion may not.
+cluster, and the **complete cycle** is proven: descent to a lower rung, the
+`DoNotScaleUp` floor, and promotion back to a higher rung when its capacity
+returns. The descent and floor run is recorded in [`VERIFIED.md`](VERIFIED.md)
+with the raw transcript in [`verify-session.log`](verify-session.log); the
+promotion / climb-back run is in the same [`VERIFIED.md`](VERIFIED.md) with its
+transcript in [`promote-session.log`](promote-session.log). Promotion via
+`activeMigration.optimizeRulePriority` was observed end to end — GKE created a
+higher-rung node, cordoned and drained the lower node, moved the Pod up, and
+deleted the drained node — in **5m41s**, most of it the
+`consolidationDelayMinutes` gate.

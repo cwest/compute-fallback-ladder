@@ -1,0 +1,217 @@
+############################################################
+# COMPUTE FALLBACK LADDER — LIVE SANDBOX PROMOTION TRANSCRIPT (round 2)
+# project=caseywest-sandbox cluster=spot-demo region=us-central1
+# operator SA: sandbox-developer@caseywest-sandbox.iam.gserviceaccount.com
+# Proves the climb-back arm (activeMigration.optimizeRulePriority) that the
+# first run (verify-session.log) could not observe. Companion to that file.
+############################################################
+===== PROMOTION VERIFICATION SESSION (round 2) =====
+cluster: spot-demo  region: us-central1  project: caseywest-sandbox
+identity: sandbox-developer@caseywest-sandbox.iam.gserviceaccount.com
+control plane: 1.36.2-gke.2064000
+start: 2026-08-09T18:11:15Z
+
+----- [2026-08-09T18:11:15Z] PRE: baseline cluster state (must be left-as-found) -----
+$ kubectl get nodes -L node.kubernetes.io/instance-type,cloud.google.com/compute-class
+NAME                                       STATUS   ROLES    AGE     VERSION               INSTANCE-TYPE   COMPUTE-CLASS
+gke-spot-demo-default-pool-08c11413-x1i5   Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-1ed73eb2-qlsh   Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-381be3f2-zop7   Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-9ff826e9-uv1w   Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+
+$ gcloud container node-pools list --cluster spot-demo --region us-central1
+NAME          MACHINE_TYPE   MAX_NODE_COUNT
+default-pool  e2-standard-4
+
+confound check: NO standing n2 (higher-rung) node pool exists at start ^^
+
+===== [2026-08-09T18:11:23Z] STEP 1: establish the DESCENDED state =====
+$ kubectl apply -f cc-descent.yaml   (rung0=m2-ultramem-208 quota0 unobtainable, floor=e2-standard-4)
+computeclass.cloud.google.com/fallback-ladder-promo created
+$ kubectl apply -f probe.yaml
+deployment.apps/promo-probe created
+
+----- [2026-08-09T18:11:24Z] initial pod state -----
+NAME                          READY   STATUS    RESTARTS   AGE   IP       NODE     NOMINATED NODE   READINESS GATES
+promo-probe-7c47c84bd-f8rlf   0/1     Pending   0          0s    <none>   <none>   <none>           <none>
+
+----- [2026-08-09T18:13:47Z] DESCENT captured: pod Running on auto-created e2 rung -----
+$ kubectl get pods -l app=promo-probe -o wide
+NAME                          READY   STATUS    RESTARTS   AGE     IP          NODE                                                  NOMINATED NODE   READINESS GATES
+promo-probe-7c47c84bd-f8rlf   1/1     Running   0          2m24s   10.36.1.2   gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm   <none>           <none>
+
+$ kubectl get nodes -L node.kubernetes.io/instance-type,cloud.google.com/compute-class
+NAME                                                  STATUS   ROLES    AGE     VERSION               INSTANCE-TYPE   COMPUTE-CLASS
+gke-spot-demo-default-pool-08c11413-x1i5              Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-1ed73eb2-qlsh              Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-381be3f2-zop7              Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-9ff826e9-uv1w              Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm   Ready    <none>   45s     v1.36.2-gke.2064000   e2-standard-4   fallback-ladder-promo
+
+$ pod scale-up event trail (chronological)
+47m         Normal    TriggeredScaleUp       pod/ladder-probe-7c46d649fd-vxj6j   Pod triggered scale-up: [{https://www.googleapis.com/compute/v1/projects/caseywest-sandbox/zones/us-central1-b/instanceGroups/gke-spot-demo-nap-e2-standard-4-1xwc5-51c43b51-grp 0->1 (max: 1000)}]
+47m         Normal    Scheduled              pod/ladder-probe-7c46d649fd-vxj6j   Successfully assigned default/ladder-probe-7c46d649fd-vxj6j to gke-spot-demo-nap-e2-standard-4-1xwc5-e4bffef0-6jgs
+2m24s       Warning   FailedScheduling       pod/promo-probe-7c47c84bd-f8rlf     0/4 nodes are available: 4 node(s) didn't match Pod's node affinity/selector. no new claims to deallocate, preemption: 0/4 nodes are available: 4 Preemption is not helpful for scheduling.
+2m23s       Normal    TriggeredScaleUp       pod/promo-probe-7c47c84bd-f8rlf     Pod triggered scale-up: [{https://www.googleapis.com/compute/v1/projects/caseywest-sandbox/zones/us-central1-a/instanceGroups/nap-m2-ultrame-208-51z1bss9-temporary-mig-1we7kblo-async-0 0->1 (max: 1000)}]
+111s        Warning   FailedScaleUp          pod/promo-probe-7c47c84bd-f8rlf     Node scale up in zones us-central1-a associated with this pod failed: GCE quota exceeded. Pod is at risk of not being scheduled.
+43s         Warning   FailedScheduling       pod/promo-probe-7c47c84bd-f8rlf     0/5 nodes are available: 1 node(s) had untolerated taint(s), 4 node(s) didn't match Pod's node affinity/selector. no new claims to deallocate, preemption: 0/5 nodes are available: 5 Preemption is not helpful for scheduling.
+42s         Normal    Scheduled              pod/promo-probe-7c47c84bd-f8rlf     Successfully assigned default/promo-probe-7c47c84bd-f8rlf to gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm
+39s         Normal    Pulling                pod/promo-probe-7c47c84bd-f8rlf     Pulling image "registry.k8s.io/pause:3.10"
+36s         Normal    NotTriggerScaleUp      pod/promo-probe-7c47c84bd-f8rlf     Pod didn't trigger scale-up: 4 expansion options filtered out and no longer considered
+27s         Normal    Pulled                 pod/promo-probe-7c47c84bd-f8rlf     Successfully pulled image "registry.k8s.io/pause:3.10" in 618ms (11.381s including waiting). Image size: 320368 bytes.
+27s         Normal    Created                pod/promo-probe-7c47c84bd-f8rlf     Container created
+27s         Normal    Started                pod/promo-probe-7c47c84bd-f8rlf     Container started
+
+>>> DESCENT re-established: rung0 m2 (quota0) unobtainable -> GKE auto-created
+>>> an e2 NAP pool and the Pod is Running on the descended (floor) rung.
+
+===== [2026-08-09T18:14:00Z] STEP 2: make a HIGHER rung obtainable (trigger promotion) =====
+confound guard: node pools BEFORE promotion (no n2 pool present):
+NAME                        MACHINE_TYPE   MAX_NODE_COUNT
+default-pool                e2-standard-4
+nap-e2-standard-4-1mnvx1op  e2-standard-4  1000
+
+PROMOTION_TRIGGER_TS=2026-08-09T18:14:01Z
+$ kubectl apply -f cc-promote.yaml   (rung0 e2->n2-standard-4 obtainable; floor stays e2)
+computeclass.cloud.google.com/fallback-ladder-promo configured
+current preferred order:
+[{"machineType":"n2-standard-4"},{"machineType":"e2-standard-4"}]
+
+Pod is LEFT RUNNING (not deleted). activeMigration.optimizeRulePriority must
+now cordon+drain the e2 node and move the Pod onto a NEW n2 node it creates.
+
+----- [2026-08-09T18:19:49Z] PROMOTION captured: Pod moved onto a NEW n2 node -----
+$ kubectl get pods -l app=promo-probe -o wide
+NAME                          READY   STATUS    RESTARTS   AGE   IP          NODE                                                  NOMINATED NODE   READINESS GATES
+promo-probe-7c47c84bd-7hrst   1/1     Running   0          16s   10.36.5.3   gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   <none>           <none>
+
+$ kubectl get nodes -L node.kubernetes.io/instance-type,cloud.google.com/compute-class
+NAME                                                  STATUS                     ROLES    AGE     VERSION               INSTANCE-TYPE   COMPUTE-CLASS
+gke-spot-demo-default-pool-08c11413-x1i5              Ready                      <none>   7d20h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-1ed73eb2-qlsh              Ready                      <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-381be3f2-zop7              Ready                      <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-9ff826e9-uv1w              Ready                      <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm   Ready,SchedulingDisabled   <none>   6m47s   v1.36.2-gke.2064000   e2-standard-4   fallback-ladder-promo
+gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Ready                      <none>   30s     v1.36.2-gke.2064000   n2-standard-4   fallback-ladder-promo
+
+$ gcloud container node-pools list  (n2 pool was CREATED, not e2 expanded)
+NAME                        MACHINE_TYPE   MAX_NODE_COUNT
+default-pool                e2-standard-4
+nap-e2-standard-4-1mnvx1op  e2-standard-4  1000
+nap-n2-standard-4-sb6dla9h  n2-standard-4  1000
+
+----- [2026-08-09T18:20:02Z] active-migration event trail (cordon / drain / scale-up) -----
+$ node events (drained e2 node + new n2 node), chronological
+6m50s       Normal    NotTriggerScaleUp                        pod/promo-probe-7c47c84bd-f8rlf                            Pod didn't trigger scale-up: 4 expansion options filtered out and no longer considered
+6m41s       Normal    Pulled                                   pod/promo-probe-7c47c84bd-f8rlf                            Successfully pulled image "registry.k8s.io/pause:3.10" in 618ms (11.381s including waiting). Image size: 320368 bytes.
+6m41s       Normal    Created                                  pod/promo-probe-7c47c84bd-f8rlf                            Container created
+6m41s       Normal    Started                                  pod/promo-probe-7c47c84bd-f8rlf                            Container started
+91s         Normal    TriggeredScaleUp                         pod/promo-probe-7c47c84bd-f8rlf                            Pod triggered scale-up: [{https://www.googleapis.com/compute/v1/projects/caseywest-sandbox/zones/us-central1-a/instanceGroups/nap-n2-standard-4-sb6dla9h-temporary-mig-1skojalj-async-0 0->1 (max: 1000)}]
+42s         Warning   InvalidDiskCapacity                      node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   invalid capacity 0 on image filesystem
+42s         Normal    Starting                                 node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Starting kubelet.
+42s         Normal    NodeAllocatableEnforced                  node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Updated Node Allocatable limit across pods
+42s         Normal    NodeHasSufficientPID                     node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Node gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt status is now: NodeHasSufficientPID
+42s         Normal    NodeHasNoDiskPressure                    node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Node gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt status is now: NodeHasNoDiskPressure
+42s         Normal    NodeHasSufficientMemory                  node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Node gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt status is now: NodeHasSufficientMemory
+41s         Warning   ContainerdStart                          node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Starting containerd.service...
+41s         Normal    Synced                                   node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Node synced successfully
+41s         Warning   NodeRegistrationCheckerStart             node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Sun Aug  9 18:19:13 UTC 2026 - ** Starting Node Registration Checker **
+41s         Warning   KubeletConfigDriftDetected               node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   {"changes":[{"file":"/home/kubernetes/kubelet-config.yaml","status":"Modified","managed":{"containerRuntimeEndpoint":"unix:///run/containerd/containerd.sock","registryBurst":20,"registryPullQPS":10}}]}
+41s         Warning   DockerStart                              node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Starting docker.service...
+41s         Warning   KubeletStart                             node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Started kubelet.service.
+41s         Normal    RegisteredNode                           node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Node gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt event: Registered Node gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt in Controller
+40s         Normal    NodeReady                                node/gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Node gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt status is now: NodeReady
+29s         Normal    ScaleDown                                node/gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm   marked the node as toBeDeleted/unschedulable
+28s         Normal    Scheduled                                pod/promo-probe-7c47c84bd-7hrst                            Successfully assigned default/promo-probe-7c47c84bd-7hrst to gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt
+28s         Normal    ScaleDown                                pod/promo-probe-7c47c84bd-f8rlf                            deleting pod for node scale down
+28s         Normal    Killing                                  pod/promo-probe-7c47c84bd-f8rlf                            Stopping container pause
+28s         Normal    SuccessfulCreate                         replicaset/promo-probe-7c47c84bd                           Created pod: promo-probe-7c47c84bd-7hrst
+23s         Normal    Pulling                                  pod/promo-probe-7c47c84bd-7hrst                            Pulling image "registry.k8s.io/pause:3.10"
+21s         Normal    Pulled                                   pod/promo-probe-7c47c84bd-7hrst                            Successfully pulled image "registry.k8s.io/pause:3.10" in 555ms (2.713s including waiting). Image size: 320368 bytes.
+21s         Normal    NodeNotSchedulable                       node/gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm   Node gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm status is now: NodeNotSchedulable
+20s         Normal    Started                                  pod/promo-probe-7c47c84bd-7hrst                            Container started
+20s         Normal    Created                                  pod/promo-probe-7c47c84bd-7hrst                            Container created
+8s          Warning   NodeRegistrationCheckerDidNotRunChecks   node/gke-spot-demo-nap-e2-standard-4-1mnvx-b6e9a923-9lwm   Sun Aug  9 18:19:53 UTC 2026 - **     Node ready and registered. **
+
+----- [2026-08-09T18:24:42Z] active-migration COMPLETE: drained e2 node + empty e2 pool removed -----
+$ kubectl get pods -l app=promo-probe -o wide
+NAME                          READY   STATUS    RESTARTS   AGE    IP          NODE                                                  NOMINATED NODE   READINESS GATES
+promo-probe-7c47c84bd-7hrst   1/1     Running   0          5m9s   10.36.5.3   gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   <none>           <none>
+
+$ kubectl get nodes -L node.kubernetes.io/instance-type,cloud.google.com/compute-class
+NAME                                                  STATUS   ROLES    AGE     VERSION               INSTANCE-TYPE   COMPUTE-CLASS
+gke-spot-demo-default-pool-08c11413-x1i5              Ready    <none>   7d20h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-1ed73eb2-qlsh              Ready    <none>   7d20h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-381be3f2-zop7              Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-default-pool-9ff826e9-uv1w              Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4   
+gke-spot-demo-nap-n2-standard-4-sb6dl-a3f7dfe2-h6pt   Ready    <none>   5m23s   v1.36.2-gke.2064000   n2-standard-4   fallback-ladder-promo
+
+$ gcloud container node-pools list  (only n2 NAP pool remains; e2 NAP pool deleted)
+NAME                        MACHINE_TYPE   MAX_NODE_COUNT
+default-pool                e2-standard-4
+nap-n2-standard-4-sb6dla9h  n2-standard-4  1000
+
+===== [2026-08-09T18:24:44Z] PROMOTION RESULT (positive) =====
+Trigger (n2 made obtainable rung 0):  2026-08-09T18:14:01Z
+New n2 node created (TriggeredScaleUp): 2026-08-09T18:18:31Z
+New n2 node NodeReady:                 2026-08-09T18:19:22Z
+e2 floor node cordoned (ScaleDown/toBeDeleted): 2026-08-09T18:19:33Z
+Pod (re)Scheduled onto n2 node:        2026-08-09T18:19:34Z
+Pod Started on n2 node:                2026-08-09T18:19:42Z
+Drained e2 node deleted:               ~2026-08-09T18:23:55Z
+
+>>> PROMOTION DURATION (floor->promoted, Pod Running on higher rung):
+>>>   18:14:01Z -> 18:19:42Z = 5 minutes 41 seconds.
+>>> Mechanism observed EXACTLY as the GKE doc states for activeMigration:
+>>>   create new higher-rung node -> cordon -> drain/evict -> reschedule
+>>>   onto new node -> delete drained node. GKE CREATED an n2 pool rather
+>>>   than expanding the standing e2 pool: round 1's confound is eliminated.
+
+===== [2026-08-09T18:24:52Z] STEP 7: TEARDOWN =====
+$ kubectl delete -f probe.yaml --wait=true
+deployment.apps "promo-probe" deleted from default namespace
+$ kubectl delete -f cc-promote.yaml
+computeclass.cloud.google.com "fallback-ladder-promo" deleted
+$ any stray promo pods?
+No resources found in default namespace.
+
+$ node pools before pool teardown
+NAME                        MACHINE_TYPE
+default-pool                e2-standard-4
+nap-n2-standard-4-sb6dla9h  n2-standard-4
+$ [2026-08-09T18:25:00Z] gcloud container node-pools delete nap-n2-standard-4-sb6dla9h --quiet
+Deleting node pool nap-n2-standard-4-sb6dla9h...
+......................................................................................................................................................................................................................................................................................................................................................................................................................................................done.
+Deleted [https://container.googleapis.com/v1/projects/caseywest-sandbox/zones/us-central1/clusters/spot-demo/nodePools/nap-n2-standard-4-sb6dla9h].
+
+===== [2026-08-09T18:27:26Z] TEARDOWN VERIFICATION (leave as found) =====
+$ kubectl get computeclass -A   (should be the 6 built-ins only)
+NAME                 AGE
+autopilot            15d
+autopilot-arm        15d
+autopilot-arm-spot   15d
+autopilot-spot       15d
+batch-cpu            15d
+batch-gpu            15d
+
+$ gcloud container node-pools list  (should be default-pool only)
+NAME          MACHINE_TYPE   INITIAL_NODE_COUNT
+default-pool  e2-standard-4  1
+
+$ kubectl get nodes  (should be 4 default-pool e2 nodes)
+NAME                                       STATUS   ROLES    AGE     VERSION               INSTANCE-TYPE
+gke-spot-demo-default-pool-08c11413-x1i5   Ready    <none>   7d20h   v1.36.2-gke.2064000   e2-standard-4
+gke-spot-demo-default-pool-1ed73eb2-qlsh   Ready    <none>   7d20h   v1.36.2-gke.2064000   e2-standard-4
+gke-spot-demo-default-pool-381be3f2-zop7   Ready    <none>   7d19h   v1.36.2-gke.2064000   e2-standard-4
+gke-spot-demo-default-pool-9ff826e9-uv1w   Ready    <none>   7d20h   v1.36.2-gke.2064000   e2-standard-4
+
+$ stray compute instances beyond the 4 default nodes?
+NAME                                      MACHINE_TYPE   STATUS
+gke-spot-demo-default-pool-1ed73eb2-qlsh  e2-standard-4  RUNNING
+gke-spot-demo-default-pool-9ff826e9-uv1w  e2-standard-4  RUNNING
+gke-spot-demo-default-pool-08c11413-x1i5  e2-standard-4  RUNNING
+gke-spot-demo-default-pool-381be3f2-zop7  e2-standard-4  RUNNING
+
+===== [2026-08-09T18:27:29Z] SESSION END =====
+Sandbox left as found: default-pool only, 4 e2 nodes, 6 built-in ComputeClasses.
+Repo cwest/compute-fallback-ladder remains PRIVATE.

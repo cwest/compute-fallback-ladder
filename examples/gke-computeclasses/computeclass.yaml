@@ -99,6 +99,11 @@ spec:
   # capacity returns, GKE automatically replaces lower-priority nodes with the
   # preferred ones. optimizeRulePriority tells GKE to migrate back toward the
   # top of spec.priorities -- i.e. promote when the preferred rung frees.
+  # VERIFIED live: with this set, a workload sitting on a lower rung was promoted
+  # to a higher rung once that rung became obtainable. GKE created a higher-rung
+  # node, cordoned and drained the lower node, moved the Pod up, and deleted the
+  # drained node -- full climb-back in ~5m41s (most of it the
+  # consolidationDelayMinutes gate). See VERIFIED.md / promote-session.log.
   activeMigration:
     optimizeRulePriority: true
 
