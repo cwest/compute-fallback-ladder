@@ -72,6 +72,58 @@ $ pip install 'compute-fallback-ladder[ml]' # optional: the real-model ml exampl
 
 Requires Python 3.12+.
 
+## The pattern, shipping: GKE custom ComputeClasses
+
+The whole pattern already exists as a product primitive. A GKE
+[custom ComputeClass](https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab)
+is a ladder you declare instead of build—the ordered rungs, the floor behavior,
+and the climb-back are all fields:
+
+```yaml
+apiVersion: cloud.google.com/v1
+kind: ComputeClass
+metadata:
+  name: fallback-ladder-example
+spec:
+  priorities: # THE LADDER: ordered rungs, tried top to bottom
+    - machineType: a3-highgpu-8g # rung 0: 8x H100, the preferred rung
+    - machineType: a2-highgpu-8g # rung 1: 8x A100
+    - machineType: g2-standard-48 # rung 2: L4
+    - machineFamily: n4 # floor: CPU-only, broadly available
+  whenUnsatisfiable: ScaleUpAnyway # THE FLOOR: descend rather than place nothing
+  nodePoolAutoCreation:
+    enabled: true # let the autoscaler build a pool for the rung it lands on
+  activeMigration:
+    optimizeRulePriority: true # PROMOTION: climb back when a better rung frees
+```
+
+Three fields carry the pattern, and two of them are traps if you leave them out:
+
+| Field | Pattern role | Default if omitted |
+| --- | --- | --- |
+| `priorities` | The ladder itself—the selector's ordered rungs | (required) |
+| `whenUnsatisfiable` | Floor behavior | **`DoNotScaleUp`**—Pod stays `Pending`, class reports `CrdMisconfigured` |
+| `nodePoolAutoCreation` | Whether GKE may build a pool to reach a rung | **`false`**—only pre-existing pools match |
+| `activeMigration` | Promotion, the climb-back arm | off—descent becomes one-way |
+
+Omitting `whenUnsatisfiable` inverts the pattern: the floor becomes "serve
+nothing." Omitting `activeMigration` deletes half of it: you get a slide, not a
+ladder.
+
+**This was verified on a live GKE cluster, not asserted.** Both failure modes
+above were observed before they were documented, and a full climb-back—provision
+the higher rung, cordon, drain, migrate the Pod up, delete the drained node—took
+**5m41s** end to end. The session logs and the exact commands are in
+[`examples/gke-computeclasses/VERIFIED.md`](examples/gke-computeclasses/VERIFIED.md).
+
+The honest caveat, carried verbatim from the GKE docs: custom ComputeClasses
+"influence autoscaling decisions but are not considered by kube-scheduler." This
+is the autoscaling arm of the ladder, not a per-Pod scheduling guarantee.
+
+Google Cloud appears here as an **example** of the pattern shipping in a real
+product, never as a dependency of the core library—which stays vendor-neutral and
+dependency-free.
+
 ## Examples
 
 Each example actually runs, and the local + kubernetes examples are exercised end
@@ -81,10 +133,9 @@ to end in CI.
   ladder walk down as capacity is withdrawn and climb back when it returns.
 - [`examples/kubernetes/`](examples/kubernetes/)—the real `KubernetesProbe`
   against a `kind`/`minikube` cluster. Vendor-neutral, reproducible on a laptop.
-- [`examples/gke-computeclasses/`](examples/gke-computeclasses/)—a worked GKE
-  custom ComputeClass manifest mapping each field onto the pattern vocabulary:
-  fallback priority **is** the selector, active migration **is** promotion (with
-  the honest scheduler caveat carried verbatim).
+- [`examples/gke-computeclasses/`](examples/gke-computeclasses/)—the worked,
+  fully annotated manifest behind the section above, plus the live verification
+  record.
 - [`examples/ml_inference/`](examples/ml_inference/)—the motivating case:
   preferred accelerator → alternate → quantized/smaller model → CPU → cached
   answer, with the quality-loss trap demonstrated on a genuinely small open model.
