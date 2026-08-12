@@ -72,10 +72,10 @@ $ pip install 'compute-fallback-ladder[ml]' # optional: the real-model ml exampl
 
 Requires Python 3.12+.
 
-## The pattern, shipping: GKE custom ComputeClasses
+## The pattern, shipping: the GKE `ComputeClass` CRD
 
 The whole pattern already exists as a product primitive. A GKE
-[custom ComputeClass](https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab)
+[custom `ComputeClass`](https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab)
 is a ladder you declare instead of build—the ordered rungs, the floor behavior,
 and the climb-back are all fields:
 
@@ -116,8 +116,8 @@ the higher rung, cordon, drain, migrate the Pod up, delete the drained node—to
 **5m41s** end to end. The session logs and the exact commands are in
 [`examples/gke-computeclasses/VERIFIED.md`](examples/gke-computeclasses/VERIFIED.md).
 
-The honest caveat, carried verbatim from the GKE docs: custom ComputeClasses
-"influence autoscaling decisions but are not considered by kube-scheduler." This
+The honest caveat, carried verbatim from the GKE docs: "Custom ComputeClasses
+influence autoscaling decisions but are not considered by kube-scheduler." This
 is the autoscaling arm of the ladder, not a per-Pod scheduling guarantee.
 
 Google Cloud appears here as an **example** of the pattern shipping in a real
@@ -150,8 +150,8 @@ primary documentation.
 
 | Pattern concept | Google Cloud | AWS | Azure |
 |---|---|---|---|
-| **Ladder / fallback priority** (ordered rungs) | [GKE custom ComputeClasses—`priorities`](https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab) | (compose from the primitives below) | (compose from the primitives below) |
-| **Promotion** (climb back) | [GKE ComputeClasses—active migration](https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab) | (application-driven re-request) | (application-driven re-request) |
+| **Ladder / fallback priority** (ordered rungs) | [GKE `ComputeClass`—`priorities`](https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab) | (compose from the primitives below) | (compose from the primitives below) |
+| **Promotion** (climb back) | [GKE `ComputeClass`—active migration](https://cloud.google.com/kubernetes-engine/docs/concepts/about-custom-compute-classes?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab) | (application-driven re-request) | (application-driven re-request) |
 | **Preflight / reserved capacity** (higher-assurance rungs) | [DWS flex-start](https://cloud.google.com/kubernetes-engine/docs/how-to/provisioningrequest?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab) · [Compute reservations](https://cloud.google.com/compute/docs/instances/reservations-overview?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab) | [EC2 Capacity Blocks for ML](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-blocks.html) · [On-Demand Capacity Reservations](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html) | [Azure Capacity Reservations](https://learn.microsoft.com/en-us/azure/virtual-machines/capacity-reservation-overview) |
 | **Cheaper / interruptible rungs** (lower on the ladder) | [GKE Spot VMs](https://cloud.google.com/kubernetes-engine/docs/concepts/spot-vms?utm_campaign=CDR_0x5d16fa53_platform_b544476922&utm_medium=external&utm_source=lab) | [EC2 Spot Instances](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html) | [Azure Spot Virtual Machines](https://learn.microsoft.com/en-us/azure/virtual-machines/spot-vms) |
 
